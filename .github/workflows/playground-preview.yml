@@ -198,6 +198,7 @@ jobs:
           path: gh-pages
           fetch-depth: 1
           sparse-checkout: previews
+          persist-credentials: false
 
       # gh-pages is also written by code coverage and other PRs' previews. Each attempt starts from
       # the latest gh-pages, replaces only this PR's folder, and pushes; a rejected push retries.
@@ -208,10 +209,19 @@ jobs:
           PR_NUMBER: ${{ needs.build-preview.outputs.number }}
           COMMIT: ${{ needs.build-preview.outputs.commit }}
           ZIP_NAME: ${{ needs.build-preview.outputs.zip_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Unexpected PR number '${PR_NUMBER}'."; exit 1; }
           [[ "$COMMIT" =~ ^[0-9a-f]{7}$ ]] || { echo "::error::Unexpected commit '${COMMIT}'."; exit 1; }
+
+          # Authenticate git for this step only (env-scoped config), so the token is never
+          # written to .git/config.
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${AUTH_B64}"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_B64}"
 
           SRC="${RUNNER_TEMP}/preview/${ZIP_NAME}"
           PR_DIR="previews/pr-${PR_NUMBER}"

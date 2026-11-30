@@ -39,16 +39,26 @@ jobs:
           path: gh-pages
           fetch-depth: 1
           sparse-checkout: previews
+          persist-credentials: false
 
       - name: Remove preview from gh-pages
         id: remove
         working-directory: gh-pages
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Unexpected PR number '${PR_NUMBER}'."; exit 1; }
           PR_DIR="previews/pr-${PR_NUMBER}"
+
+          # Authenticate git for this step only (env-scoped config), so the token is never
+          # written to .git/config.
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${AUTH_B64}"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_B64}"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

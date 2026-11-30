@@ -19,8 +19,12 @@ on:
         description: Base URL of the published GitHub Pages site.
         value: ${{ jobs.publish.outputs.page_url }}
   # Publish coverage reports once they land on gh-pages. workflow_run only takes effect from
-  # the default branch.
-  workflow_run:
+  # the default branch. It is needed because the coverage workflows push to gh-pages with
+  # GITHUB_TOKEN, which never triggers a `push` event.
+  #
+  # Safe here: the job checks out only gh-pages (writable only by this repo's workflows), uses
+  # no artifacts, refs or other data from the triggering run, and skips runs triggered from forks.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [ Codecoverage-Main, Code Coverage Cleanup ]
     types: [ completed ]
   workflow_dispatch:
@@ -34,7 +38,10 @@ jobs:
     name: Publish gh-pages to GitHub Pages
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
+    if: >-
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.head_repository.full_name == github.repository
+          && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))
     permissions:
       contents: read          # Required to check out gh-pages.
       pages: write            # Required to publish and update GitHub Pages.

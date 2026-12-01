@@ -83,10 +83,13 @@ jobs:
           coverage: none
           tools: composer, cs2pr
 
-      - name: Use Node from .nvmrc
+      # The build steps below mirror upload-asset-on-release.yml (Node version, install flags,
+      # .distinclude/.distignore and a single <PLUGIN_NAME>/ root folder), so the preview ZIP has
+      # the same contents and layout as a release ZIP. Keep them in sync.
+      - name: Use Node.js 20.x
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: '.nvmrc'
+          node-version: 20.x
           cache: 'npm'
           cache-dependency-path: 'package-lock.json'
 
@@ -96,6 +99,8 @@ jobs:
         env:
           PLUGIN_NAME: ${{ vars.PLUGIN_NAME }}
         run: |
+          set -euo pipefail
+          [ -n "$PLUGIN_NAME" ] || { echo "::error::The PLUGIN_NAME repository variable is not set."; exit 1; }
           mkdir dist
           echo "DIST=${PWD}/dist" >> "$GITHUB_OUTPUT"
           echo "PACKAGE=$PLUGIN_NAME" >> "$GITHUB_OUTPUT"
@@ -104,59 +109,60 @@ jobs:
         run: composer install --no-progress --no-dev --optimize-autoloader --prefer-dist
 
       - name: NPM Install
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build JavaScript
         run: npm run build
 
-      - name: Prepare files
+      - name: Create Distribution Copy
         env:
           DIST: ${{ steps.workflow.outputs.DIST }}
-        run: |
-          rsync -r --include-from=.distinclude --exclude-from=.distignore . "$DIST"
+          PACKAGE: ${{ steps.workflow.outputs.PACKAGE }}
+        run: rsync -r --include-from=.distinclude --exclude-from=.distignore . "$DIST/$PACKAGE"
 
-      - name: List dist files (debug)
+      - name: List Distribution Files
+        working-directory: ${{ steps.workflow.outputs.DIST }}
+        run: find .
+
+      # Safety net: fail rather than publish credentials or VCS/dependency folders on the public
+      # Pages site. Files inside vendor/ are third-party test fixtures, so they only warn.
+      - name: Check package for sensitive files
+        working-directory: ${{ steps.workflow.outputs.DIST }}
         env:
-          DIST: ${{ steps.workflow.outputs.DIST }}
+          PACKAGE: ${{ steps.workflow.outputs.PACKAGE }}
         run: |
           set -euo pipefail
-          cd -- "$DIST"
-          find .
+          dirs="$(find "$PACKAGE" -type d \( -name .git -o -name node_modules -o -name .github -o -name .idea -o -name .vscode \) -print)"
+          files="$(find "$PACKAGE" -type f \( -name '.env' -o -name '.env.*' -o -name auth.json -o -name composer.auth.json \
+            -o -name .npmrc -o -name '.yarnrc*' -o -name wp-config.php -o -name '*.pem' -o -name '*.key' -o -name 'id_rsa*' \) -print)"
+          own="$(printf '%s\n' "$files" | grep -vE "^${PACKAGE}/(vendor|vendor-prefixed)/" || true)"
+          vend="$(printf '%s\n' "$files" | grep -E "^${PACKAGE}/(vendor|vendor-prefixed)/" || true)"
+          [ -z "$vend" ] || printf '%s\n' "$vend" | sed 's/^/::warning::Third-party file in package: /'
+          bad="$(printf '%s\n%s\n' "$dirs" "$own" | sed '/^$/d')"
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad" | sed 's/^/::error::Must not be packaged: /'
+            exit 1
+          fi
+          echo "No sensitive files found."
 
-      - name: Prepare plugin zip
+      - name: Create Zip
         id: prepare
+        working-directory: ${{ steps.workflow.outputs.DIST }}
         env:
-          DIST: ${{ steps.workflow.outputs.DIST }}
+          PACKAGE: ${{ steps.workflow.outputs.PACKAGE }}
           PR_NUMBER: ${{ steps.ctx.outputs.number }}
         run: |
           set -euo pipefail
-
           ZIP_NAME="bluehost-pr-${PR_NUMBER}.zip"
           OUT_DIR="${RUNNER_TEMP}/preview"
           mkdir -p "$OUT_DIR"
-
-          # Create excludes.txt inside the DIST folder
-          cat > "$DIST/excludes.txt" <<'EOF'
-          .env
-          .env.*
-          .npmrc
-          .yarnrc*
-          auth.json
-          composer.auth.json
-          wp-config.php
-          .git*
-          **/.git/**
-          **/node_modules/**
-          **/.github/**
-          **/.vscode/**
-          **/.idea/**
-          EOF
-
-          # Zip inside DIST using the local excludes.txt file
-          cd "$DIST"
-          zip -r -9 "${OUT_DIR}/${ZIP_NAME}" . -x@excludes.txt
-
+          # Same layout as the release ZIP: one <PLUGIN_NAME>/ root folder.
+          zip -r -q -9 "${OUT_DIR}/${ZIP_NAME}" "$PACKAGE"
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Preview ZIP"
+            echo "- \`${ZIP_NAME}\`: $(du -h "${OUT_DIR}/${ZIP_NAME}" | cut -f1), $(unzip -Z1 "${OUT_DIR}/${ZIP_NAME}" | grep -vc '/$') files"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload preview ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -217,7 +223,7 @@ jobs:
 
           # Authenticate git for this step only (env-scoped config), so the token is never
           # written to .git/config.
-          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)"
           echo "::add-mask::${AUTH_B64}"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
@@ -332,6 +338,12 @@ jobs:
               && echo "${ZIP_SHA256}  ${RUNNER_TEMP}/live.zip" | sha256sum -c --status; then
               echo "Preview is live (attempt ${attempt}): ${ZIP_URL}"
               echo "zip_url=${ZIP_URL}" >> "$GITHUB_OUTPUT"
+              {
+                echo "### Playground preview is live"
+                echo "- ZIP: ${ZIP_URL}"
+                echo "- sha256: \`${ZIP_SHA256}\`"
+                echo "- All open previews: ${BASE}/previews/"
+              } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             echo "Not live yet (attempt ${attempt}/60); waiting..."
@@ -457,6 +469,7 @@ jobs:
       - name: Download PR preview plugin build
         env:
           ZIP_URL: ${{ needs.playground-preview.outputs.zip_url }}
+          PLUGIN_NAME: ${{ vars.PLUGIN_NAME }}
         run: |
           set -euo pipefail
           PLUGIN_DIR="${RUNNER_TEMP}/bluehost-preview-plugin"
@@ -482,8 +495,10 @@ jobs:
             DELAY=$(( DELAY * 2 > 60 ? 60 : DELAY * 2 ))
           done
 
+          # Like the release ZIP, the preview ZIP has a single <PLUGIN_NAME>/ root folder; mount
+          # that folder so the plugin runs under its real directory name.
           unzip -q "${RUNNER_TEMP}/preview.zip" -d "$PLUGIN_DIR"
-          echo "PLAYGROUND_PLUGIN_DIR=$PLUGIN_DIR" >> "$GITHUB_ENV"
+          echo "PLAYGROUND_PLUGIN_DIR=${PLUGIN_DIR}/${PLUGIN_NAME}" >> "$GITHUB_ENV"
 
       - name: Run @env-any tests against Playground server
         env:

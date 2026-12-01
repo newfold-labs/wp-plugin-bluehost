@@ -20,6 +20,7 @@ webpack.config.js
 playwright.config.mjs
 
 # File Types
+/*.cjs
 /*.json
 /*.lock
 /*.log

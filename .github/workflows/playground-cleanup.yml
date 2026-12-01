@@ -54,7 +54,7 @@ jobs:
 
           # Authenticate git for this step only (env-scoped config), so the token is never
           # written to .git/config.
-          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)"
           echo "::add-mask::${AUTH_B64}"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"

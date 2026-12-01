@@ -69,6 +69,7 @@ jobs:
           persist-credentials: false
 
       - name: Build Playground previews index
+        id: index
         working-directory: site
         env:
           REPO: ${{ github.repository }}
@@ -97,27 +98,39 @@ jobs:
             <p>Preview builds of the Bluehost WordPress Plugin for testing in WordPress Playground, one per open PR.</p>
           EOF
             found=0
-            for zip in previews/pr-*/*/bluehost-pr-*.zip; do
-              [ -f "$zip" ] || continue
-              pr="${zip#previews/pr-}"; pr="${pr%%/*}"
-              [[ "$pr" =~ ^[0-9]+$ ]] || continue
+            # Newest PRs first: list "<pr> <zip>" pairs and sort numerically by PR number.
+            while read -r pr zip; do
               commit="$(basename "$(dirname "$zip")")"
               size="$(du -h "$zip" | cut -f1)"
               rel="${zip#previews/}"
               echo "  <div class=\"preview\"><p><strong><a href=\"https://github.com/${REPO}/pull/${pr}\">PR #${pr}</a></strong> @ <code>${commit}</code>: <a href=\"${rel}\">$(basename "$zip")</a> (${size})</p></div>"
               found=$((found + 1))
-            done
+            done < <(
+              for zip in previews/pr-*/*/bluehost-pr-*.zip; do
+                [ -f "$zip" ] || continue
+                pr="${zip#previews/pr-}"; pr="${pr%%/*}"
+                [[ "$pr" =~ ^[0-9]+$ ]] && echo "$pr $zip"
+              done | sort -k1,1nr
+            )
             [ "$found" -gt 0 ] || echo "  <p>No open previews.</p>"
             echo "</body>"
             echo "</html>"
           } > previews/index.html
           echo "Indexed ${found} preview(s)."
+          echo "previews=${found}" >> "$GITHUB_OUTPUT"
+
+      # Never publish repository metadata. upload-pages-artifact also excludes .git, but removing
+      # it here keeps the size check below equal to exactly what gets uploaded.
+      - name: Remove git metadata from site
+        run: rm -rf site/.git
 
       # Published Pages sites may be no larger than 1 GB.
       - name: Check site size
+        id: size
         run: |
           set -euo pipefail
-          size_mb=$(du -sm --exclude=.git site | cut -f1)
+          size_mb=$(du -sm site | cut -f1)
+          echo "size_mb=${size_mb}" >> "$GITHUB_OUTPUT"
           echo "Site size: ${size_mb} MB"
           if [ "$size_mb" -ge 1000 ]; then
             echo "::error::gh-pages is ${size_mb} MB; GitHub Pages sites may be no larger than 1 GB."
@@ -133,7 +146,9 @@ jobs:
           enablement: true
 
       # A re-run of this job would otherwise leave two github-pages artifacts in the run, and
-      # deploy-pages fails with "Multiple artifacts named github-pages".
+      # deploy-pages fails with "Multiple artifacts named github-pages". When called from
+      # playground-preview.yml the run also holds other artifacts (the preview ZIP), so only
+      # artifacts named exactly github-pages are deleted.
       - name: Remove github-pages artifacts from earlier attempts of this run
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -141,13 +156,13 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              run_id: process.env.RUN_ID,
-              name: 'github-pages',
+              run_id: Number(process.env.RUN_ID),
+              per_page: 100,
             });
-            for (const artifact of data.artifacts) {
+            for (const artifact of artifacts.filter((a) => a.name === 'github-pages')) {
               await github.rest.actions.deleteArtifact({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -184,8 +199,16 @@ jobs:
         env:
           FIRST: ${{ steps.deploy.outputs.page_url }}
           RETRY: ${{ steps.deploy_retry.outputs.page_url }}
+          PREVIEWS: ${{ steps.index.outputs.previews }}
+          SIZE_MB: ${{ steps.size.outputs.size_mb }}
         run: |
           set -euo pipefail
           url="${RETRY:-$FIRST}"
           [ -n "$url" ] || { echo "::error::Deploy produced no page URL."; exit 1; }
           echo "page_url=${url}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### GitHub Pages published"
+            echo "- Site: ${url}"
+            echo "- Playground previews: ${PREVIEWS} (index: ${url%/}/previews/)"
+            echo "- Site size: ${SIZE_MB} MB"
+          } >> "$GITHUB_STEP_SUMMARY"

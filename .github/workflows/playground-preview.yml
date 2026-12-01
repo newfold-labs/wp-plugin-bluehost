@@ -121,13 +121,13 @@ jobs:
         run: rsync -r --include-from=.distinclude --exclude-from=.distignore . "$DIST/$PACKAGE"
 
       - name: List Distribution Files
-        working-directory: ${{ steps.workflow.outputs.DIST }}
+        working-directory: ${{ runner.temp }}/dist
         run: find .
 
       # Safety net: fail rather than publish credentials or VCS/dependency folders on the public
       # Pages site. Files inside vendor/ are third-party test fixtures, so they only warn.
       - name: Check package for sensitive files
-        working-directory: ${{ steps.workflow.outputs.DIST }}
+        working-directory: ${{ runner.temp }}/dist
         env:
           PACKAGE: ${{ steps.workflow.outputs.PACKAGE }}
         run: |
@@ -147,7 +147,7 @@ jobs:
 
       - name: Create Zip
         id: prepare
-        working-directory: ${{ steps.workflow.outputs.DIST }}
+        working-directory: ${{ runner.temp }}/dist
         env:
           PACKAGE: ${{ steps.workflow.outputs.PACKAGE }}
           PR_NUMBER: ${{ steps.ctx.outputs.number }}

@@ -2,9 +2,10 @@
 # Publishes the whole gh-pages branch to GitHub Pages: code coverage reports (written by
 # Codecoverage-Main) and Playground preview ZIPs (written by playground-preview.yml).
 #
-# gh-pages is the single source of truth. Workflows commit to it, then publish it with this
-# workflow. The Pages source stays "GitHub Actions" because commits pushed with GITHUB_TOKEN
-# never trigger a branch-based Pages build.
+# gh-pages is the single source of truth. Workflows commit to it, then call this workflow to
+# publish it: playground-preview.yml, playground-cleanup.yml, codecoverage-main.yml and
+# codecoverage-cleanup.yml. The Pages source stays "GitHub Actions" because commits pushed with
+# GITHUB_TOKEN never trigger a branch-based Pages build (or any other workflow).
 #
 # Each run publishes a fresh snapshot of gh-pages, so runs are serialized repo-wide. A newer
 # pending run replaces an older pending one, which is fine because the newer one publishes
@@ -18,15 +19,7 @@ on:
       page_url:
         description: Base URL of the published GitHub Pages site.
         value: ${{ jobs.publish.outputs.page_url }}
-  # Publish coverage reports once they land on gh-pages. workflow_run only takes effect from
-  # the default branch. It is needed because the coverage workflows push to gh-pages with
-  # GITHUB_TOKEN, which never triggers a `push` event.
-  #
-  # Safe here: the job checks out only gh-pages (writable only by this repo's workflows), uses
-  # no artifacts, refs or other data from the triggering run, and skips runs triggered from forks.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [ Codecoverage-Main, Code Coverage Cleanup ]
-    types: [ completed ]
+  # Manual republish, e.g. after editing gh-pages by hand.
   workflow_dispatch:
 
 # Disable permissions for all available scopes by default.
@@ -38,10 +31,6 @@ jobs:
     name: Publish gh-pages to GitHub Pages
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: >-
-      github.event_name != 'workflow_run'
-      || (github.event.workflow_run.head_repository.full_name == github.repository
-          && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))
     permissions:
       contents: read          # Required to check out gh-pages.
       pages: write            # Required to publish and update GitHub Pages.

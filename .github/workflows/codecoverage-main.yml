@@ -60,7 +60,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.codecoverage.result != 'skipped'
-      && github.event.pull_request.head.repo.fork != true
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     permissions:
       contents: read          # Required to check out gh-pages.
       pages: write            # Required to publish and update GitHub Pages.

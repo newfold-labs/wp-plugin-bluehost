@@ -19,6 +19,7 @@ This directory holds detailed documentation for the Bluehost WordPress Plugin, f
 | [release.md](release.md) | Release process, version bumping, and pre-release tagging. |
 | [reference.md](reference.md) | Cache/transients, platform detection, compatibility, and design/resources. |
 | [workflows.md](workflows.md) | GitHub Actions workflows: triggers, jobs, and purpose of each file. |
+| [playground-previews.md](playground-previews.md) | Per-PR WordPress Playground previews and the GitHub Pages site (`gh-pages` layout, publishing, cleanup, troubleshooting). |
 | [testing.md](testing.md) | Playwright E2E, PHPUnit, WPUnit (Codeception), and their CI workflows. |
 
 ## Quick links by role

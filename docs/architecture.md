@@ -41,10 +41,25 @@ Module code lives in `vendor/newfold-labs/`; the plugin does not ship their sour
 
 | Layer | Entry |
 |-------|--------|
-| Plugin | `bluehost-wordpress-plugin.php` → defines constants, compat checks, then requires `bootstrap.php`. |
+| Plugin | `bluehost-wordpress-plugin.php` → defines constants, runs the WordPress-version gate and compat checks, then requires `bootstrap.php`. |
 | Bootstrap | `bootstrap.php` → autoload, container, context, updater, upgrades, then `inc/Admin.php` and other `inc/` files. |
 | Admin UI | `inc/Admin.php` enqueues the script from `build/<version>/index.js` and mounts the app in the page. |
 | React app | `src/app/index.js` (or equivalent) renders the router; routes live in `src/app/data/routes.js`. |
+
+## WordPress version compatibility (dormant mode)
+
+The plugin's `Requires at least` header and its real minimum WordPress version are deliberately **different numbers**:
+
+- **`Requires at least` (plugin header, e.g. `5.9`)** — kept intentionally low so WordPress core will *install and self-update* the plugin on legacy sites (for example the frozen WordPress 5.9 Managed-WordPress fleet migrated off CentOS 7). The hiive release API derives the update-compatibility value from this header (there is no `readme.txt`), so lowering it lets core offer the update to those sites.
+- **`BLUEHOST_PLUGIN_MIN_WP_VERSION` (runtime constant, e.g. `6.9`)** — the *real* minimum. The full plugin's dependency tree (bundled Jetpack packages, Newfold modules) calls WordPress APIs that do not exist on older cores, so it genuinely cannot run below this.
+
+`inc/wp-version-compat.php` reconciles the two with an early gate in the main plugin file (before the `BURST_SAFETY_MODE` branch). On a site below the runtime minimum the plugin stays **resident but dormant**:
+
+- it loads only the self-updater (`inc/updater.php`, via a small autoloader scoped to the `wp-forge` packages, so Composer's files-autoload never boots the modules) and a minimal stub admin page telling the user to update WordPress;
+- it defines `BLUEHOST_PLUGIN_COMPAT_MODE` so host/migration tooling can distinguish "active but dormant" from a fully booted plugin;
+- once WordPress reaches `BLUEHOST_PLUGIN_MIN_WP_VERSION`, the gate passes and the full plugin boots normally, with nothing required from the site owner.
+
+**When raising the minimum WordPress version, change `BLUEHOST_PLUGIN_MIN_WP_VERSION`, not the `Requires at least` header** — raising the header back up would re-break install on the legacy fleet. See PRESS0-5328.
 
 ## Portals
 

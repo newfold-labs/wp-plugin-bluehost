@@ -214,12 +214,15 @@ jobs:
         env:
           PR_NUMBER: ${{ needs.build-preview.outputs.number }}
           COMMIT: ${{ needs.build-preview.outputs.commit }}
-          ZIP_NAME: ${{ needs.build-preview.outputs.zip_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Unexpected PR number '${PR_NUMBER}'."; exit 1; }
           [[ "$COMMIT" =~ ^[0-9a-f]{7}$ ]] || { echo "::error::Unexpected commit '${COMMIT}'."; exit 1; }
+          # build-preview runs PR code (npm/composer installs), so don't take a file name from it:
+          # rebuild it from the validated PR number. It must match "Create Zip" in build-preview.
+          ZIP_NAME="bluehost-pr-${PR_NUMBER}.zip"
+          [ -f "${RUNNER_TEMP}/preview/${ZIP_NAME}" ] || { echo "::error::Preview artifact has no ${ZIP_NAME}."; exit 1; }
 
           # Authenticate git for this step only (env-scoped config), so the token is never
           # written to .git/config.
@@ -279,8 +282,7 @@ jobs:
       actions: write          # Required to delete a github-pages artifact left by an earlier attempt of this run.
     uses: ./.github/workflows/pages-publish.yml
 
-  # Job key kept as "playground-preview" so existing required checks and the
-  # Playwright job's `needs` keep working.
+  # Job key kept as "playground-preview" so existing required checks keep working.
   #
   # Publishes are serialized repo-wide and GitHub keeps only one pending publish, so when several
   # PRs push at once this run's publish can be cancelled in favor of a newer one. The newer publish
@@ -293,8 +295,6 @@ jobs:
       !cancelled()
       && needs.stage-preview.result == 'success'
       && (needs.publish-pages.result == 'success' || needs.publish-pages.result == 'cancelled')
-    outputs:
-      zip_url: ${{ steps.preview_urls.outputs.zip_url }}
 
     permissions:
       pull-requests: write    # Required for github-script to upsert PR comments.
@@ -435,16 +435,15 @@ jobs:
   playwright-env-any:
     name: Playwright @env-any (Playground)
     runs-on: ubuntu-latest
-    needs: playground-preview
-    # Explicit result check: a default `if` would also require every earlier job (including a
-    # superseded, cancelled publish) to have succeeded.
-    if: >-
-      !cancelled()
-      && github.event.pull_request.head.repo.fork == false
-      && needs.playground-preview.result == 'success'
+    # Tests the ZIP from this run's build artifact rather than downloading it from GitHub Pages,
+    # so a Pages deploy problem only affects the PR comment link, not this check. It also starts
+    # as soon as the build finishes, in parallel with staging and publishing.
+    needs: build-preview
+    if: github.event.pull_request.head.repo.fork == false
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: read          # Required to clone the repo.
+      actions: read           # Required for actions/download-artifact to fetch the preview ZIP.
 
     steps:
       - name: Checkout
@@ -466,9 +465,14 @@ jobs:
         timeout-minutes: 5
         run: npx playwright install chromium
 
-      - name: Download PR preview plugin build
+      - name: Download preview ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: playground-preview-zip
+          path: ${{ runner.temp }}/preview
+
+      - name: Unpack PR preview plugin build
         env:
-          ZIP_URL: ${{ needs.playground-preview.outputs.zip_url }}
           PLUGIN_NAME: ${{ vars.PLUGIN_NAME }}
         run: |
           set -euo pipefail
@@ -476,28 +480,15 @@ jobs:
           rm -rf "$PLUGIN_DIR"
           mkdir -p "$PLUGIN_DIR"
 
-          # The preview zip is served from GitHub Pages. playground-preview already waited
-          # for it to go live; retry briefly anyway in case of CDN hiccups, then fail loudly
-          # so a genuinely broken preview pipeline doesn't go unnoticed.
-          MAX_ATTEMPTS=8
-          DELAY=5
-          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-            if curl -fsSL "$ZIP_URL" -o "${RUNNER_TEMP}/preview.zip"; then
-              echo "Downloaded preview zip on attempt ${attempt}."
-              break
-            fi
-            if [ "$attempt" -eq "$MAX_ATTEMPTS" ]; then
-              echo "::error::Preview zip not available at ${ZIP_URL} after ${MAX_ATTEMPTS} attempts."
-              exit 1
-            fi
-            echo "Attempt ${attempt}/${MAX_ATTEMPTS} failed; retrying in ${DELAY}s..."
-            sleep "$DELAY"
-            DELAY=$(( DELAY * 2 > 60 ? 60 : DELAY * 2 ))
-          done
+          # The artifact holds exactly one ZIP (bluehost-pr-<N>.zip).
+          shopt -s nullglob
+          zips=( "${RUNNER_TEMP}"/preview/*.zip )
+          [ "${#zips[@]}" -eq 1 ] || { echo "::error::Expected one preview ZIP, found ${#zips[@]}."; exit 1; }
 
           # Like the release ZIP, the preview ZIP has a single <PLUGIN_NAME>/ root folder; mount
           # that folder so the plugin runs under its real directory name.
-          unzip -q "${RUNNER_TEMP}/preview.zip" -d "$PLUGIN_DIR"
+          unzip -q "${zips[0]}" -d "$PLUGIN_DIR"
+          [ -d "${PLUGIN_DIR}/${PLUGIN_NAME}" ] || { echo "::error::ZIP has no ${PLUGIN_NAME}/ root folder."; exit 1; }
           echo "PLAYGROUND_PLUGIN_DIR=${PLUGIN_DIR}/${PLUGIN_NAME}" >> "$GITHUB_ENV"
 
       - name: Run @env-any tests against Playground server

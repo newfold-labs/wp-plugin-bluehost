@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b8b78d384380bd43e87a8a68951ef9f4",
+    "content-hash": "96549a70234146bf35632879320f7b36",
     "packages": [
         {
             "name": "automattic/jetpack-autoloader",
@@ -643,16 +643,16 @@
         },
         {
             "name": "newfold-labs/wp-module-10web",
-            "version": "1.0.5",
+            "version": "1.0.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/newfold-labs/wp-module-10web.git",
-                "reference": "e9a87f22968a33ab192d4adf653a90875675722e"
+                "reference": "df71fe1cd6f1959ffb8ba308b1bae9eb559b664c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/newfold-labs/wp-module-10web/zipball/e9a87f22968a33ab192d4adf653a90875675722e",
-                "reference": "e9a87f22968a33ab192d4adf653a90875675722e",
+                "url": "https://api.github.com/repos/newfold-labs/wp-module-10web/zipball/df71fe1cd6f1959ffb8ba308b1bae9eb559b664c",
+                "reference": "df71fe1cd6f1959ffb8ba308b1bae9eb559b664c",
                 "shasum": ""
             },
             "require": {
@@ -725,7 +725,7 @@
                 }
             ],
             "description": "A Module for integrating 10Web features into the plugin.",
-            "time": "2026-09-24T19:25:55+00:00"
+            "time": "2026-12-03T02:07:34+00:00"
         },
         {
             "name": "newfold-labs/wp-module-activation",

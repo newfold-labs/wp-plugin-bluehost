@@ -7,7 +7,6 @@
 
 namespace Bluehost;
 
-use WP_Forge\WPUpdateHandler\PluginUpdater;
 use WP_Forge\UpgradeHandler\UpgradeHandler;
 use NewfoldLabs\WP\ModuleLoader\Container;
 use NewfoldLabs\WP\ModuleLoader\Plugin;
@@ -179,31 +178,10 @@ add_filter(
 
 setContainer( $nfd_module_container );
 
-// Set up the updater endpoint and map values
-$updateurl     = 'https://hiive.cloud/workers/release-api/plugins/newfold-labs/wp-plugin-bluehost?slug=bluehost-wordpress-plugin&file=bluehost-wordpress-plugin.php'; // Custom API GET endpoint
-$pluginUpdater = new PluginUpdater( BLUEHOST_PLUGIN_FILE, $updateurl );
-$pluginUpdater->setDataMap(
-	array(
-		'version'       => 'version.latest',
-		'download_link' => 'download',
-		'last_updated'  => 'updated',
-		'requires'      => 'requires.wp',
-		'requires_php'  => 'requires.php',
-		'tested'        => 'tested.wp',
-	)
-);
-$pluginUpdater->setDataOverrides(
-	array(
-		'banners' => array(
-			'2x' => 'https://cdn.hiive.space/marketplace/vendors-assets/bluehost-banner.svg',
-			'1x' => 'https://cdn.hiive.space/marketplace/vendors-assets/bluehost-banner.svg',
-		),
-		'icons'   => array(
-			'2x' => 'https://cdn.hiive.space/marketplace/vendors-assets/bluehost-icon.svg',
-			'1x' => 'https://cdn.hiive.space/marketplace/vendors-assets/bluehost-icon.svg',
-		),
-	)
-);
+// Set up the plugin self-updater (shared with the sub-minimum-WordPress
+// compatibility mode in inc/wp-version-compat.php).
+require_once BLUEHOST_PLUGIN_DIR . 'inc/updater.php';
+register_plugin_updater();
 
 // Handle any upgrade routines (only in the admin)
 if ( is_admin() ) {

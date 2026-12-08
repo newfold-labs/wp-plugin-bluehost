@@ -15,7 +15,7 @@
  * Version:           5.1.3
  * Requires PHP:      7.4
  * Requires at least: 6.9
- * Tested up to:      7.1.5
+ * Tested up to:      7.2
  * Author:            Bluehost
  * Author URI:        https://bluehost.com
  * Text Domain:       wp-plugin-bluehost

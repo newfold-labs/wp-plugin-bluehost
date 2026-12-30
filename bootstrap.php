@@ -74,7 +74,7 @@ add_action(
 
 		// Filterable for platform overrides (e.g. atomic)
 		// Performance default settings
-		$cache_types = apply_filters( 'newfold/container/cache_types', array( 'browser', 'skip404' ) );
+		$cache_types = apply_filters( 'newfold/container/cache_types', array( 'browser', 'cloudflare', 'skip404' ) );
 		// Marketplace default settings
 		$marketplace_brand = apply_filters( 'newfold/container/marketplace_brand', 'bluehost' );
 

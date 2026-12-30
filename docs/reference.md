@@ -15,7 +15,7 @@ These are cleared on plugin activation and when the site language changes (`upda
 
 Behavior can differ by hosting platform:
 
-- **Standard Bluehost:** Full cache types (e.g. `browser`, `skip404`) and default marketplace brand (`bluehost`) are typical.
+- **Standard Bluehost:** Full cache types (e.g. `browser`, `cloudflare`, `skip404`; `cloudflare` only loads when the `endurance_cloudflare_enabled` option is set) and default marketplace brand (`bluehost`) are typical.
 - **Atomic (cloud):** Some cache types may be disabled and marketplace brand may be overridden to `bluehost-cloud` via filters.
 
 Filters such as `newfold/container/cache_types` and `newfold/container/marketplace_brand` are applied in `bootstrap.php` on `plugins_loaded` so host-specific code can override defaults without changing the plugin core.
